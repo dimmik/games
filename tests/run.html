@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><title>Тесты</title></head>
+<body style="background:#111;color:#ddd;font:14px monospace;white-space:pre-wrap">
+<div id="out"></div>
+<script type="module">
+  import { runAll } from './ashblade.test.js';
+  const out = document.getElementById('out');
+  const lines = [];
+  window.testDone = runAll((s) => { lines.push(s); out.textContent = lines.join('\n'); console.log(s); })
+    .then((f) => ({ failed: f, log: lines.join('\n') }));
+</script>
+</body></html>
