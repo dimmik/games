@@ -24,8 +24,8 @@ export const SETTINGS_SPEC = [
   { key: 'rumble', label: 'Вибрация геймпада', type: 'bool', def: true },
   { key: 'touch', label: 'Кнопки на экране', type: 'choice', def: 'auto', options: [['auto', 'сами'], ['on', 'всегда'], ['off', 'нет']],
     help: '«Сами» — появляются в бою, если играете пальцами, и прячутся, когда нажат геймпад.' },
-  { key: 'touchStyle', label: 'Действия пальцем', type: 'choice', def: 'buttons', options: [['buttons', 'кнопки'], ['gestures', 'жесты']],
-    help: 'Жесты — правая половина экрана: тап — удар, держать — сильный, вниз — уворот, вправо — парирование (не отпускать — блок), влево — фляга, вверх — прыжок. Цель — двойной тап слева.' },
+  { key: 'touchStyle', label: 'Действия пальцем', type: 'choice', def: 'gestures', options: [['gestures', 'жесты'], ['buttons', 'кнопки']],
+    help: 'Жесты — правая половина экрана: тап — удар, держать — сильный, вниз — уворот, вправо — парирование (не отпускать — блок), вверх — прыжок. Слева: двойной тап — цель, палец держать на месте — фляга.' },
   { key: 'sfx', label: 'Громкость звуков', type: 'range', min: 0, max: 100, step: 5, unit: '%', def: 70 },
   { key: 'music', label: 'Громкость фона', type: 'range', min: 0, max: 100, step: 5, unit: '%', def: 40 },
   { key: 'unlockAll', label: 'Все противники открыты', type: 'bool', def: false,
@@ -51,7 +51,10 @@ export function loadSettings() {
   const st = storage();
   if (st) {
     try {
-      Object.assign(s, JSON.parse(st.getItem(KEY) || '{}'));
+      const saved = JSON.parse(st.getItem(KEY) || '{}');
+      // до версии настроек 2 «Действия пальцем» не выбирали — берём новое умолчание (жесты)
+      if (!(saved._v >= 2)) delete saved.touchStyle;
+      Object.assign(s, saved);
     } catch { /* испорченные данные — берём умолчания */ }
   }
   return s;
@@ -59,7 +62,7 @@ export function loadSettings() {
 
 export function saveSettings(s) {
   const st = storage();
-  if (st) st.setItem(KEY, JSON.stringify(s));
+  if (st) st.setItem(KEY, JSON.stringify(Object.assign({}, s, { _v: 2 })));
 }
 
 export function loadProgress() {

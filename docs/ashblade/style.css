@@ -137,3 +137,8 @@ body.touching #toast { top: calc(12px + env(safe-area-inset-top)); bottom: auto;
   text-shadow: 0 0 6px #000, 0 0 2px #000; animation: tflash 0.6s ease-out forwards;
 }
 @keyframes tflash { from { opacity: 1; margin-top: 0; } to { opacity: 0; margin-top: -4vmin; } }
+#touch .tstick.charging { animation: tcharge 0.6s linear forwards; }
+@keyframes tcharge {
+  from { border-color: rgba(232,220,200,0.25); box-shadow: none; }
+  to { border-color: #ffcf60; box-shadow: 0 0 3vmin rgba(255,200,90,0.7), inset 0 0 3vmin rgba(255,200,90,0.4); }
+}

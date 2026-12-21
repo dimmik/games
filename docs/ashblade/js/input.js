@@ -224,6 +224,6 @@ export class Input {
 // Подписи кнопок для подсказок
 export const LABELS = {
   pad: { light: 'RB', heavy: 'RT', block: 'LB', dodge: 'B', heal: 'Y', jump: 'A', lock: 'R3 (нажать правый стик)', lockNext: 'правый стик вбок', pause: '☰', confirm: 'A', back: 'B', move: 'левый стик' },
-  touch: { light: 'Удар', heavy: 'Сильный', block: 'Блок', dodge: 'Уворот', heal: 'Фляга', jump: 'Прыжок', lock: 'Цель или двойной тап слева', lockNext: '⇄', pause: '❚❚', confirm: 'Нажать', back: '← Назад', move: 'палец слева' },
+  touch: { light: 'Удар', heavy: 'Сильный', block: 'Блок', dodge: 'Уворот', heal: 'держать палец слева на месте', jump: 'Прыжок', lock: 'двойной тап слева', lockNext: '⇄', pause: '❚❚', confirm: 'Нажать', back: '← Назад', move: 'палец слева' },
   kb: { light: 'J', heavy: 'K', block: 'L / Shift', dodge: 'Пробел', heal: 'E', jump: 'F', lock: 'Q', lockNext: 'Tab', pause: 'Esc', confirm: 'Enter', back: 'Esc', move: 'W A S D' },
 };
