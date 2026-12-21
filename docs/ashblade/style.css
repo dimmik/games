@@ -119,3 +119,21 @@ table.controls td:first-child { color: #e8c070; white-space: nowrap; text-align:
 }
 body.touching #padinfo { display: none; }
 body.touching #toast { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }
+
+/* жесты: правая половина вместо кнопок действий */
+#touch .tgzone, #touch .tlegend { display: none; }
+#touch.gest .tgzone { display: block; position: absolute; right: 0; top: 0; bottom: 0; width: 52%; pointer-events: auto; touch-action: none; }
+#touch.gest .tlegend {
+  display: block; position: absolute; right: calc(3vmin + env(safe-area-inset-right)); bottom: calc(3vmin + env(safe-area-inset-bottom));
+  color: rgba(232,220,200,0.45); font-size: 2.6vmin; text-align: right; line-height: 1.5; pointer-events: none;
+}
+#touch.gest .tbtn { display: none; }
+#touch.gest [data-act=lockNext] { display: block; z-index: 2; bottom: auto; top: calc(15vmin + env(safe-area-inset-top)); right: calc(2vmin + env(safe-area-inset-right)); }
+#touch.gest [data-act=lockNext][hidden] { display: none; }
+#touch .tpause { z-index: 2; }
+#touch .tfx { position: absolute; inset: 0; pointer-events: none; }
+#touch .tflash {
+  position: absolute; transform: translate(-50%, -150%); color: #ffe0a0; font-size: 3.6vmin;
+  text-shadow: 0 0 6px #000, 0 0 2px #000; animation: tflash 0.6s ease-out forwards;
+}
+@keyframes tflash { from { opacity: 1; margin-top: 0; } to { opacity: 0; margin-top: -4vmin; } }

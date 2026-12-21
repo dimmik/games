@@ -24,6 +24,8 @@ export const SETTINGS_SPEC = [
   { key: 'rumble', label: 'Вибрация геймпада', type: 'bool', def: true },
   { key: 'touch', label: 'Кнопки на экране', type: 'choice', def: 'auto', options: [['auto', 'сами'], ['on', 'всегда'], ['off', 'нет']],
     help: '«Сами» — появляются в бою, если играете пальцами, и прячутся, когда нажат геймпад.' },
+  { key: 'touchStyle', label: 'Действия пальцем', type: 'choice', def: 'buttons', options: [['buttons', 'кнопки'], ['gestures', 'жесты']],
+    help: 'Жесты — правая половина экрана: тап — удар, держать — сильный, вниз — уворот, вправо — парирование (не отпускать — блок), влево — фляга, вверх — прыжок. Цель — двойной тап слева.' },
   { key: 'sfx', label: 'Громкость звуков', type: 'range', min: 0, max: 100, step: 5, unit: '%', def: 70 },
   { key: 'music', label: 'Громкость фона', type: 'range', min: 0, max: 100, step: 5, unit: '%', def: 40 },
   { key: 'unlockAll', label: 'Все противники открыты', type: 'bool', def: false,
