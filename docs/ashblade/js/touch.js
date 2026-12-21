@@ -1,6 +1,11 @@
 // Сенсорное управление для телефона: плавающий стик слева, кнопки действий справа, пауза сверху.
 // Кнопки повторяют геймпад: Удар — RB, Сильный — RT, Блок — LB (нажать вовремя — парирование),
 // Уворот — B, Фляга — Y, Прыжок — A, Цель — R3, ⇄ — сменить цель.
+// Двойной тап по левой половине — захват цели (в обоих режимах).
+// Режим «жесты»: вместо кнопок действий — правая половина экрана. Тап — удар, держать — сильный удар,
+// провести вниз — уворот, вправо — парирование (не отпускать — блок), влево — фляга, вверх — прыжок.
+
+const GESTURE = { move: 0.07, hold: 0.28 }; // порог сдвига (доля меньшей стороны экрана), время «держать», с
 
 const BUTTONS = [
   { act: 'light', label: 'Удар', cls: 'big' },
@@ -12,6 +17,8 @@ const BUTTONS = [
   { act: 'lock', label: 'Цель', cls: 'small' },
   { act: 'lockNext', label: '⇄', cls: 'small' },
 ];
+
+const capture = (el, e) => { try { el.setPointerCapture(e.pointerId); } catch { /* указатель уже отпущен */ } };
 
 export const hasTouch = () => typeof navigator !== 'undefined' && (navigator.maxTouchPoints > 0 || 'ontouchstart' in window);
 
@@ -27,12 +34,16 @@ export class TouchControls {
     const root = this.root = document.createElement('div');
     root.id = 'touch';
     root.hidden = true;
-    root.innerHTML = `<div class="tzone"></div><div class="tstick"><div class="tknob"></div></div>
+    root.innerHTML = `<div class="tzone"></div><div class="tgzone"></div><div class="tstick"><div class="tknob"></div></div>
+      <div class="tlegend">двойной тап слева — цель<br>тап — удар · держать — сильный<br>↓ уворот · → парирование, держать — блок<br>← фляга · ↑ прыжок</div>
+      <div class="tfx"></div>
       ${BUTTONS.map((b) => `<button class="tbtn ${b.cls || ''}" data-act="${b.act}">${b.label}</button>`).join('')}
       <button class="tpause" aria-label="Пауза">❚❚</button>`;
     document.body.appendChild(root);
     this.base = root.querySelector('.tstick');
     this.knob = root.querySelector('.tknob');
+    this.style = 'buttons';
+    this.fx = root.querySelector('.tfx');
     this.btns = {};
     for (const el of root.querySelectorAll('.tbtn')) this.btns[el.dataset.act] = el;
 
@@ -41,8 +52,19 @@ export class TouchControls {
       e.preventDefault();
       this.use();
       if (this.stick) return;
-      zone.setPointerCapture(e.pointerId);
-      this.stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY };
+      capture(zone, e);
+      // двойной тап слева — захват цели
+      const now = performance.now(), lt = this.lastTap;
+      let lockNow = false;
+      const near = Math.min(window.innerWidth, window.innerHeight) * 0.15;
+      if (lt && now - lt.t < 320 && Math.hypot(e.clientX - lt.x, e.clientY - lt.y) < near) {
+        this.lastTap = null;
+        this.queue.lock = true;
+        lockNow = true;
+        if (navigator.vibrate && this.vibrate) navigator.vibrate(12);
+        this.flash(e.clientX, e.clientY, 'Цель');
+      }
+      this.stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, sx: e.clientX, sy: e.clientY, t0: now, far: 0, lock: lockNow };
       this.base.style.left = e.clientX + 'px';
       this.base.style.top = e.clientY + 'px';
       this.base.classList.add('on');
@@ -53,6 +75,9 @@ export class TouchControls {
     });
     const end = (e) => {
       if (!this.stick || e.pointerId !== this.stick.id) return;
+      const st = this.stick, now = performance.now();
+      const short = now - st.t0 < 220 && st.far < Math.min(window.innerWidth, window.innerHeight) * 0.05;
+      this.lastTap = short && !st.lock ? { t: now, x: st.sx, y: st.sy } : null;
       this.stick = null;
       this.mx = 0; this.my = 0;
       this.base.classList.remove('on');
@@ -65,7 +90,7 @@ export class TouchControls {
       el.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         this.use();
-        el.setPointerCapture(e.pointerId);
+        capture(el, e);
         el.classList.add('down');
         this.held[act] = true;
         this.queue[act] = true;
@@ -77,11 +102,74 @@ export class TouchControls {
       el.addEventListener('lostpointercapture', up);
       el.addEventListener('contextmenu', (e) => e.preventDefault());
     }
+    this.initGestures(root.querySelector('.tgzone'));
     root.querySelector('.tpause').addEventListener('click', (e) => {
       e.preventDefault();
       this.use();
       if (this.onPause) this.onPause();
     });
+  }
+
+  setStyle(style) {
+    if (style === this.style) return;
+    this.style = style;
+    this.root.classList.toggle('gest', style === 'gestures');
+    this.reset();
+  }
+
+  // Жесты на правой половине. Решение принимается один раз за касание.
+  initGestures(zone) {
+    let g = null;
+    const fire = (act, label, hold) => {
+      g.done = true;
+      this.queue[act] = true;
+      if (hold) { this.held[act] = true; g.holdAct = act; }
+      if (navigator.vibrate && this.vibrate) navigator.vibrate(8);
+      this.flash(g.x, g.y, label);
+    };
+    zone.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.use();
+      if (g) return; // второй палец справа не считаем
+      capture(zone, e);
+      g = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now(), done: false };
+      g.timer = setTimeout(() => { if (g && !g.done) fire('heavy', 'Сильный'); }, GESTURE.hold * 1000);
+    });
+    zone.addEventListener('pointermove', (e) => {
+      if (!g || e.pointerId !== g.id) return;
+      g.x = e.clientX; g.y = e.clientY;
+      if (g.done) return;
+      const dx = g.x - g.x0, dy = g.y - g.y0;
+      const th = Math.min(window.innerWidth, window.innerHeight) * GESTURE.move;
+      if (Math.hypot(dx, dy) < th) return;
+      clearTimeout(g.timer);
+      if (Math.abs(dy) > Math.abs(dx)) {
+        if (dy > 0) fire('dodge', 'Уворот');
+        else fire('jump', 'Прыжок');
+      } else if (dx > 0) fire('block', 'Парирование', true);
+      else fire('heal', 'Фляга');
+    });
+    const end = (e) => {
+      if (!g || e.pointerId !== g.id) return;
+      clearTimeout(g.timer);
+      if (!g.done && e.type === 'pointerup') fire('light', 'Удар');
+      if (g.holdAct) this.held[g.holdAct] = false;
+      g = null;
+    };
+    zone.addEventListener('pointerup', end);
+    zone.addEventListener('pointercancel', end);
+    this.dropGesture = () => { if (g) clearTimeout(g.timer); g = null; };
+  }
+
+  // короткая подпись под пальцем: что сработало
+  flash(x, y, text) {
+    const d = document.createElement('div');
+    d.className = 'tflash';
+    d.textContent = text;
+    d.style.left = x + 'px';
+    d.style.top = y + 'px';
+    this.fx.appendChild(d);
+    setTimeout(() => d.remove(), 600);
   }
 
   use() {
@@ -94,6 +182,7 @@ export class TouchControls {
 
   moveKnob(x, y) {
     const R = this.radius();
+    this.stick.far = Math.max(this.stick.far || 0, Math.hypot(x - this.stick.sx, y - this.stick.sy));
     let dx = x - this.stick.x0, dy = y - this.stick.y0;
     const d = Math.hypot(dx, dy);
     // палец ушёл далеко — стик едет за ним
@@ -119,6 +208,7 @@ export class TouchControls {
   }
 
   reset() {
+    if (this.dropGesture) this.dropGesture();
     this.held = {};
     this.queue = {};
     this.mx = 0; this.my = 0;
