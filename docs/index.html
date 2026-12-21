@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Игры</title>
+  <meta name="description" content="Игры для геймпада. Каждую можно поставить отдельно.">
+  <meta name="theme-color" content="#1a1626">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; color: #e6e0f0; font-family: Georgia, 'Times New Roman', serif;
+      background: radial-gradient(ellipse at 50% 20%, #2a2440, #0e0c14 70%);
+      display: flex; flex-direction: column; align-items: center; padding: 6vh 16px 40px;
+    }
+    h1 { font-weight: normal; letter-spacing: 0.1em; font-size: clamp(30px, 6vw, 52px); margin: 0 0 6px; }
+    .sub { color: #9a90b0; font-style: italic; margin-bottom: 32px; text-align: center; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 18px; width: min(960px, 100%); }
+    .card {
+      display: flex; gap: 16px; align-items: flex-start; text-decoration: none; color: inherit;
+      background: rgba(255,255,255,0.04); border: 1px solid #3a3450; padding: 16px; border-radius: 10px;
+      transition: transform .12s, border-color .12s, background .12s; outline: none;
+    }
+    .card img { width: 84px; height: 84px; border-radius: 16px; flex: none; }
+    .card h2 { margin: 2px 0 6px; font-weight: normal; font-size: 22px; color: #f0e4c8; }
+    .card p { margin: 0 0 8px; color: #b0a8c0; font-size: 15px; line-height: 1.4; }
+    .tags span { font-size: 12px; color: #c0a060; border: 1px solid #5a4a30; padding: 1px 7px; margin-right: 6px; border-radius: 9px; }
+    .card:hover, .card.focus { border-color: #c0a060; background: rgba(192,160,96,0.10); transform: translateY(-2px); }
+    .bar { margin-top: 30px; display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+    button {
+      font: inherit; color: #e6e0f0; background: rgba(255,255,255,0.06); border: 1px solid #4a4466;
+      padding: 8px 18px; border-radius: 8px; cursor: pointer;
+    }
+    button.focus, button:hover { border-color: #c0a060; }
+    .hint { color: #6a6080; font-size: 13px; margin-top: 18px; text-align: center; }
+  </style>
+</head>
+<body>
+  <h1>Игры</h1>
+  <div class="sub">Для геймпада Xbox (и клавиатуры). Каждую игру можно установить отдельно — откройте её и выберите «Установить».</div>
+  <div class="grid" id="grid"></div>
+  <div class="bar"><button id="install" hidden>Установить список игр</button></div>
+  <div class="hint" id="hint">Крестовина или стик — выбрать, A — открыть</div>
+  <script type="module">
+    import { GAMES } from './games.js';
+    const grid = document.getElementById('grid');
+    grid.innerHTML = GAMES.map((g) => `
+      <a class="card nav" href="${g.id}/" tabindex="0">
+        <img src="${g.id}/icons/icon-192.png" alt="">
+        <div><h2>${g.name}</h2><p>${g.about}</p><div class="tags">${g.tags.map((t) => `<span>${t}</span>`).join('')}</div></div>
+      </a>`).join('');
+
+    let deferred = null;
+    const inst = document.getElementById('install');
+    addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; inst.hidden = false; refresh(); });
+    inst.onclick = () => { if (deferred) { deferred.prompt(); deferred.userChoice.finally(() => { deferred = null; inst.hidden = true; refresh(); }); } };
+
+    let items = [], focus = 0;
+    function refresh() {
+      items = [...document.querySelectorAll('.nav, #install:not([hidden])')];
+      focus = Math.min(focus, items.length - 1);
+      items.forEach((it, i) => it.classList.toggle('focus', i === focus));
+    }
+    refresh();
+    const move = (d) => { focus = (focus + d + items.length) % items.length; refresh(); items[focus].scrollIntoView({ block: 'nearest' }); };
+    addEventListener('keydown', (e) => {
+      if (['ArrowDown', 'ArrowRight'].includes(e.key)) { move(1); e.preventDefault(); }
+      if (['ArrowUp', 'ArrowLeft'].includes(e.key)) { move(-1); e.preventDefault(); }
+      if (e.key === 'Enter') items[focus].click();
+    });
+    // геймпад
+    let prev = [], rep = 0, lastDir = 0;
+    function poll(t) {
+      const pad = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find((p) => p && p.connected);
+      if (pad) {
+        const b = pad.buttons.map((x) => x.pressed);
+        const ax = pad.axes[0] || 0, ay = pad.axes[1] || 0;
+        const dir = b[13] || b[15] || ay > 0.5 || ax > 0.5 ? 1 : b[12] || b[14] || ay < -0.5 || ax < -0.5 ? -1 : 0;
+        if (dir && (dir !== lastDir || t > rep)) { move(dir); rep = t + (dir !== lastDir ? 380 : 120); }
+        lastDir = dir;
+        if (b[0] && !prev[0]) items[focus].click();
+        prev = b;
+        document.getElementById('hint').textContent = '🎮 ' + pad.id.replace(/\(.*?\)/g, '').slice(0, 40) + ' — крестовина или стик выбирают, A открывает';
+      }
+      requestAnimationFrame(poll);
+    }
+    requestAnimationFrame(poll);
+    if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  </script>
+</body>
+</html>

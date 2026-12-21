@@ -1,0 +1,10 @@
+{
+  "name": "dimmik-games",
+  "private": true,
+  "type": "module",
+  "description": "Игры для геймпада: каждая ставится отдельно, корень — список игр",
+  "scripts": {
+    "test": "node tests/pwa.test.js && node tests/ashblade.test.js",
+    "start": "python3 -m http.server 8000 --directory docs"
+  }
+}
