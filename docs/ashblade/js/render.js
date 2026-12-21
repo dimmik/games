@@ -36,7 +36,7 @@ export class Renderer {
   resize() {
     const cw = Math.max(320, window.innerWidth), ch = Math.max(200, window.innerHeight);
     const aspect = cw / ch;
-    this.viewW = Math.round(clamp(VIEW_H * aspect, 900, 1700));
+    this.viewW = Math.round(clamp(VIEW_H * aspect, 560, 1700));
     const scale = Math.min(cw / this.viewW, ch / VIEW_H);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     this.canvas.width = Math.round(this.viewW * scale * dpr);
@@ -302,6 +302,11 @@ export class Renderer {
       ty = lerp(p.y, lock.y, 0.4);
       const dx = Math.abs(lock.x - p.x) + 320, dy = Math.abs(lock.y - p.y) + 300;
       zoom = clamp(Math.min(V / dx, VIEW_H / dy), 0.75, 1.5);
+    }
+    // на телефоне — крупнее, и действие чуть левее, подальше от кнопок
+    if (this.touchHud) {
+      zoom *= 1.2;
+      tx += this.viewW * 0.07 / zoom;
     }
     const k = 1 - Math.pow(0.03, dt);
     this.cam.x = lerp(this.cam.x, tx, k);
@@ -828,7 +833,7 @@ export class Renderer {
       ctx.lineWidth = 4;
       ctx.beginPath(); ctx.arc(cx, cy, 46, 0, TAU); ctx.stroke();
       ctx.shadowBlur = 0;
-      this.label(cx + 40, cy - 46, 'LB', '#ffd040');
+      this.label(cx + 40, cy - 46, this.hintLabels ? this.hintLabels.parry : 'LB', '#ffd040');
     }
     if (showDodge) {
       ctx.strokeStyle = '#60c0ff';
@@ -838,7 +843,7 @@ export class Renderer {
       ctx.beginPath(); ctx.arc(cx, cy, 58, 0, TAU); ctx.stroke();
       ctx.setLineDash([]);
       ctx.shadowBlur = 0;
-      this.label(cx - 40, cy - 46, 'B', '#60c0ff');
+      this.label(cx - 40, cy - 46, this.hintLabels ? this.hintLabels.dodge : 'B', '#60c0ff');
     }
   }
 
@@ -848,7 +853,8 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
-    ctx.beginPath(); ctx.arc(x, y, 15, 0, TAU); ctx.fill();
+    const hw = Math.max(15, ctx.measureText(text).width / 2 + 8);
+    ctx.beginPath(); ctx.arc(x - hw + 15, y, 15, Math.PI / 2, Math.PI * 1.5); ctx.arc(x + hw - 15, y, 15, -Math.PI / 2, Math.PI / 2); ctx.fill();
     ctx.fillStyle = color;
     ctx.fillText(text, x, y + 1);
     ctx.textBaseline = 'alphabetic';
@@ -993,9 +999,11 @@ export class Renderer {
     }
     // противники — полосы внизу
     const list = w.enemies;
-    const bw = Math.min(620, V - 160);
+    const narrow = this.touchHud && V < 1150;
+    const bw = this.touchHud ? (narrow ? Math.min(620, V - 60) : Math.min(560, V - 720)) : Math.min(620, V - 160);
     list.forEach((e, i) => {
-      const y = VIEW_H - 46 - (list.length - 1 - i) * 46;
+      // с кнопками на экране полосы противников — сверху, чтобы пальцы их не закрывали
+      const y = this.touchHud ? (narrow ? 118 : 40) + i * 46 : VIEW_H - 46 - (list.length - 1 - i) * 46;
       const x = (V - bw) / 2;
       const alpha = e.state === 'dead' ? 0.35 : 1;
       ctx.globalAlpha = alpha;

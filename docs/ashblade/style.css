@@ -75,3 +75,47 @@ table.controls td:first-child { color: #e8c070; white-space: nowrap; text-align:
   .screen h1 { font-size: 34px; }
   .screen .sub { margin-bottom: 8px; }
 }
+
+/* ---------- сенсорное управление ---------- */
+#touch { position: fixed; inset: 0; z-index: 5; pointer-events: none; touch-action: none; }
+#touch[hidden] { display: none; }
+#touch .tzone { position: absolute; left: 0; top: 0; bottom: 0; width: 48%; pointer-events: auto; touch-action: none; }
+#touch .tstick {
+  position: absolute; width: 26vmin; height: 26vmin; margin: -13vmin 0 0 -13vmin; border-radius: 50%;
+  border: 2px solid rgba(232,220,200,0.25); background: rgba(0,0,0,0.18); display: none; pointer-events: none;
+}
+#touch .tstick.on { display: block; }
+#touch .tknob {
+  position: absolute; left: 50%; top: 50%; width: 11vmin; height: 11vmin; margin: -5.5vmin 0 0 -5.5vmin; border-radius: 50%;
+  background: rgba(232,220,200,0.35); border: 2px solid rgba(255,240,210,0.5);
+}
+#touch .tbtn {
+  position: absolute; pointer-events: auto; touch-action: none; border-radius: 50%;
+  width: 15vmin; height: 15vmin; font: 3.2vmin Georgia, serif; color: #f0e2c8;
+  background: radial-gradient(circle at 40% 35%, rgba(90,70,50,0.55), rgba(20,15,12,0.55));
+  border: 2px solid rgba(200,160,100,0.5); -webkit-user-select: none; user-select: none;
+}
+#touch .tbtn.big { width: 21vmin; height: 21vmin; font-size: 4vmin; }
+#touch .tbtn.small { width: 11vmin; height: 11vmin; font-size: 2.6vmin; }
+#touch .tbtn.down { background: radial-gradient(circle, rgba(220,160,70,0.7), rgba(80,50,20,0.6)); border-color: #ffd080; }
+#touch .tbtn.active { border-color: #ffd080; box-shadow: 0 0 2vmin rgba(255,200,100,0.6); }
+#touch .tbtn[hidden] { display: none; }
+#touch [data-act=light] { right: calc(4vmin + env(safe-area-inset-right)); bottom: calc(5vmin + env(safe-area-inset-bottom)); }
+#touch [data-act=dodge] { right: calc(28vmin + env(safe-area-inset-right)); bottom: calc(3vmin + env(safe-area-inset-bottom)); }
+#touch [data-act=heavy] { right: calc(6vmin + env(safe-area-inset-right)); bottom: calc(29vmin + env(safe-area-inset-bottom)); }
+#touch [data-act=block] { right: calc(24vmin + env(safe-area-inset-right)); bottom: calc(21vmin + env(safe-area-inset-bottom)); }
+#touch [data-act=heal] { right: calc(46vmin + env(safe-area-inset-right)); bottom: calc(4vmin + env(safe-area-inset-bottom)); }
+#touch [data-act=jump] { right: calc(43vmin + env(safe-area-inset-right)); bottom: calc(18vmin + env(safe-area-inset-bottom)); }
+#touch [data-act=lock] { right: calc(8vmin + env(safe-area-inset-right)); bottom: calc(48vmin + env(safe-area-inset-bottom)); }
+#touch [data-act=lockNext] { right: calc(21vmin + env(safe-area-inset-right)); bottom: calc(41vmin + env(safe-area-inset-bottom)); font-size: 4vmin; }
+#touch .tpause {
+  position: absolute; pointer-events: auto; top: calc(2vmin + env(safe-area-inset-top)); right: calc(2vmin + env(safe-area-inset-right));
+  width: 10vmin; height: 10vmin; border-radius: 50%; font-size: 3.4vmin; color: #e8dcc8;
+  background: rgba(0,0,0,0.4); border: 1px solid rgba(200,160,100,0.4);
+}
+@media (pointer: coarse) {
+  .item { min-height: 40px; }
+  .item input[type=range] { width: 34vw; height: 28px; }
+}
+body.touching #padinfo { display: none; }
+body.touching #toast { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }

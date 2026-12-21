@@ -22,6 +22,8 @@ export const SETTINGS_SPEC = [
   { key: 'damageNumbers', label: 'Числа урона', type: 'bool', def: true },
   { key: 'screenShake', label: 'Тряска экрана', type: 'bool', def: true },
   { key: 'rumble', label: 'Вибрация геймпада', type: 'bool', def: true },
+  { key: 'touch', label: 'Кнопки на экране', type: 'choice', def: 'auto', options: [['auto', 'сами'], ['on', 'всегда'], ['off', 'нет']],
+    help: '«Сами» — появляются в бою, если играете пальцами, и прячутся, когда нажат геймпад.' },
   { key: 'sfx', label: 'Громкость звуков', type: 'range', min: 0, max: 100, step: 5, unit: '%', def: 70 },
   { key: 'music', label: 'Громкость фона', type: 'range', min: 0, max: 100, step: 5, unit: '%', def: 40 },
   { key: 'unlockAll', label: 'Все противники открыты', type: 'bool', def: false,
