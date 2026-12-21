@@ -1,11 +1,11 @@
 // Сенсорное управление для телефона: плавающий стик слева, кнопки действий справа, пауза сверху.
 // Кнопки повторяют геймпад: Удар — RB, Сильный — RT, Блок — LB (нажать вовремя — парирование),
 // Уворот — B, Фляга — Y, Прыжок — A, Цель — R3, ⇄ — сменить цель.
-// Двойной тап по левой половине — захват цели (в обоих режимах).
+// Двойной тап по левой половине — захват цели, палец слева держать на месте — фляга (в обоих режимах).
 // Режим «жесты»: вместо кнопок действий — правая половина экрана. Тап — удар, держать — сильный удар,
 // провести вниз — уворот, вправо — парирование (не отпускать — блок), влево — фляга, вверх — прыжок.
 
-const GESTURE = { move: 0.07, hold: 0.28 }; // порог сдвига (доля меньшей стороны экрана), время «держать», с
+const GESTURE = { move: 0.07, hold: 0.28, heal: 0.6, still: 0.05 }; // порог сдвига (доля меньшей стороны экрана), время «держать», с
 
 const BUTTONS = [
   { act: 'light', label: 'Удар', cls: 'big' },
@@ -35,7 +35,7 @@ export class TouchControls {
     root.id = 'touch';
     root.hidden = true;
     root.innerHTML = `<div class="tzone"></div><div class="tgzone"></div><div class="tstick"><div class="tknob"></div></div>
-      <div class="tlegend">двойной тап слева — цель<br>тап — удар · держать — сильный<br>↓ уворот · → парирование, держать — блок<br>← фляга · ↑ прыжок</div>
+      <div class="tlegend">слева: двойной тап — цель, держать на месте — фляга<br>тап — удар · держать — сильный<br>↓ уворот · → парирование, держать — блок<br>↑ прыжок · ← тоже фляга</div>
       <div class="tfx"></div>
       ${BUTTONS.map((b) => `<button class="tbtn ${b.cls || ''}" data-act="${b.act}">${b.label}</button>`).join('')}
       <button class="tpause" aria-label="Пауза">❚❚</button>`;
@@ -69,6 +69,18 @@ export class TouchControls {
       this.base.style.top = e.clientY + 'px';
       this.base.classList.add('on');
       this.moveKnob(e.clientX, e.clientY);
+      // держать на месте — фляга; кольцо вокруг стика заполняется, сдвинуть палец — отмена
+      if (!lockNow) {
+        this.base.classList.add('charging');
+        const st = this.stick;
+        st.healTimer = setTimeout(() => {
+          if (this.stick !== st) return;
+          this.base.classList.remove('charging');
+          this.queue.heal = true;
+          if (navigator.vibrate && this.vibrate) navigator.vibrate(12);
+          this.flash(st.sx, st.sy, 'Фляга');
+        }, GESTURE.heal * 1000);
+      }
     });
     zone.addEventListener('pointermove', (e) => {
       if (this.stick && e.pointerId === this.stick.id) this.moveKnob(e.clientX, e.clientY);
@@ -78,6 +90,8 @@ export class TouchControls {
       const st = this.stick, now = performance.now();
       const short = now - st.t0 < 220 && st.far < Math.min(window.innerWidth, window.innerHeight) * 0.05;
       this.lastTap = short && !st.lock ? { t: now, x: st.sx, y: st.sy } : null;
+      clearTimeout(st.healTimer);
+      this.base.classList.remove('charging');
       this.stick = null;
       this.mx = 0; this.my = 0;
       this.base.classList.remove('on');
@@ -183,6 +197,11 @@ export class TouchControls {
   moveKnob(x, y) {
     const R = this.radius();
     this.stick.far = Math.max(this.stick.far || 0, Math.hypot(x - this.stick.sx, y - this.stick.sy));
+    if (this.stick.healTimer && this.stick.far > Math.min(window.innerWidth, window.innerHeight) * GESTURE.still) {
+      clearTimeout(this.stick.healTimer);
+      this.stick.healTimer = null;
+      this.base.classList.remove('charging');
+    }
     let dx = x - this.stick.x0, dy = y - this.stick.y0;
     const d = Math.hypot(dx, dy);
     // палец ушёл далеко — стик едет за ним
@@ -212,8 +231,9 @@ export class TouchControls {
     this.held = {};
     this.queue = {};
     this.mx = 0; this.my = 0;
+    if (this.stick) clearTimeout(this.stick.healTimer);
     this.stick = null;
-    this.base.classList.remove('on');
+    this.base.classList.remove('on', 'charging');
     for (const el of Object.values(this.btns)) el.classList.remove('down');
   }
 
