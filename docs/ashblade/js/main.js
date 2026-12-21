@@ -18,6 +18,10 @@ let progress = loadProgress();
 const input = new Input(window);
 const sound = new Sound();
 const renderer = new Renderer(canvas);
+input.onConnect = (gp, on) => {
+  toast((on ? '🎮 Геймпад подключён: ' : 'Геймпад отключён: ') + gp.id.replace(/\(.*?\)/g, '').trim().slice(0, 50));
+  if (screen && screen.name === 'title') show(titleScreen);
+};
 sound.setVolumes(settings.sfx / 100, settings.music / 100);
 
 let mode = 'menu'; // menu | fight | paused | result
@@ -112,12 +116,14 @@ function titleScreen() {
     ['gen', 'Испытание <span class="grow"></span><span class="meta">генератор</span>'],
     ['settings', 'Настройки'],
     ['controls', 'Управление и приёмы'],
+    ['padtest', 'Проверка геймпада'],
   ];
   if (installPrompt) items.push(['install', 'Установить игру']);
   if (document.fullscreenEnabled) items.push(['fullscreen', document.fullscreenElement ? 'Обычный экран' : 'Во весь экран']);
   items.push(['home', '← Все игры']);
   const html = `<h1>ПЕПЕЛЬНЫЙ КЛИНОК</h1><div class="sub">Двадцать пять поединков в остывающем мире</div>
-    <div class="list" style="min-width:340px">${items.map(([a, t]) => `<button class="item" data-act="${a}">${t}</button>`).join('')}</div>${footer()}`;
+    <div class="list" style="min-width:340px">${items.map(([a, t]) => `<button class="item" data-act="${a}">${t}</button>`).join('')}</div>
+    <div class="help" style="text-align:center">${input.padCount ? '' : 'Геймпад пока не виден: нажмите на нём любую кнопку, пока открыта игра.'}</div>${footer()}`;
   return {
     name: 'title', el: el(html, 'title-screen'),
     onActivate(it) {
@@ -126,6 +132,7 @@ function titleScreen() {
       if (a === 'gen') show(genScreen);
       if (a === 'settings') show(() => settingsScreen(() => show(titleScreen)));
       if (a === 'controls') show(controlsScreen);
+      if (a === 'padtest') show(padTestScreen);
       if (a === 'install' && installPrompt) {
         installPrompt.prompt();
         installPrompt.userChoice.finally(() => { installPrompt = null; show(titleScreen); });
@@ -348,6 +355,49 @@ function controlsScreen() {
   };
 }
 
+const BTN_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'LS', 'RS', '↑', '↓', '←', '→', 'Xbox'];
+function padTestScreen() {
+  const html = `<h2>Проверка геймпада</h2>
+    <div class="prose" id="padtest" style="max-height:60vh;font-family:monospace;font-size:14px;white-space:pre-wrap"></div>
+    <div class="help">Чтобы выйти — держите B полсекунды, или Esc, или кнопка ниже.</div>
+    <div class="row"><button class="item" data-act="back">← Назад</button></div>`;
+  let holdB = 0;
+  return {
+    name: 'padtest', el: el(html, 'wide'),
+    noNavBack: true,
+    tick(dt, inp) {
+      const box = $('padtest');
+      if (!box) return;
+      const pads = input.pads();
+      const lines = [];
+      if (!pads.length) {
+        lines.push('Браузер не видит ни одного геймпада.', '',
+          '• Нажмите любую кнопку на геймпаде — браузер показывает его странице только после нажатия.',
+          '• Проверьте, что геймпад подключён к этому устройству (провод или Bluetooth) и работает в других играх.',
+          '• Если открыто в Steam или в другой программе, которая перехватывает геймпад, — закройте её.',
+          '• Особых разрешений не нужно; адрес должен быть https.',
+          '', 'navigator.getGamepads: ' + (navigator.getGamepads ? 'есть' : 'НЕТ — браузер не поддерживает геймпады'),
+          'Браузер: ' + navigator.userAgent);
+      }
+      for (const p of pads) {
+        const raw = p.buttons.map((b, i) => (b.pressed || b.value > 0.1 ? i + (b.value > 0 && b.value < 1 ? '(' + b.value.toFixed(2) + ')' : '') : null)).filter((x) => x !== null);
+        lines.push(`#${p.index} ${p.id}`, `   раскладка: ${p.mapping || 'нестандартная'}, кнопок ${p.buttons.length}, осей ${p.axes.length}${p.index === input.activePad ? ', активный' : ''}`,
+          `   нажаты (номера): ${raw.join(' ') || '—'}`,
+          `   оси: ${p.axes.map((v) => v.toFixed(2)).join('  ')}`);
+        const n = input.normalize(p);
+        lines.push(`   как Xbox: ${n.btn.map((v, i) => (v ? BTN_NAMES[i] : null)).filter(Boolean).join(' ') || '—'}`, '');
+      }
+      const acts = Object.keys(inp.held).filter((k) => inp.held[k]);
+      lines.push('Действия игры сейчас: ' + (acts.join(', ') || '—') + (Math.abs(inp.moveX) > 0.25 ? `, движение ${inp.moveX.toFixed(2)}` : ''));
+      box.textContent = lines.join('\n');
+      holdB = inp.held.back && input.lastDevice === 'pad' ? holdB + dt : 0;
+      if (holdB > 0.5 || (inp.pressed.back && input.lastDevice === 'kb')) show(titleScreen);
+    },
+    onActivate() { show(titleScreen); },
+    back() { show(titleScreen); },
+  };
+}
+
 function pauseScreen() {
   const html = `<h2>Пауза</h2><div class="list">
     <button class="item" data-act="resume">Продолжить</button>
@@ -536,14 +586,16 @@ function frame(now) {
       if (world.result && !resultShown) finish(world.result === 'win');
     }
   } else if (screen) {
-    menuInput(inp);
+    menuInput(inp, dt);
   }
   renderer.draw(mode === 'paused' ? 0 : dt);
   requestAnimationFrame(frame);
 }
 
-function menuInput(inp) {
+function menuInput(inp, dt) {
   const s = screen;
+  if (s.tick) s.tick(dt, inp);
+  if (s.noNavBack) return;
   const pr = inp.pressed, nav = pr.nav || {};
   if (nav.up) { setFocus(s, s.focus - 1); sound.play('ui'); }
   else if (nav.down) { setFocus(s, s.focus + 1); sound.play('ui'); }

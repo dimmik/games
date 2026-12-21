@@ -35,6 +35,18 @@ export class Input {
     this.padName = '';
     this.navRepeat = { dir: null, t: 0 };
     this.state = { moveX: 0, held: {}, pressed: {} };
+    this.rest = {};
+    this.activePad = null;
+    this.padCount = 0;
+    this.padButtons = [];
+    this.onConnect = null;
+    target.addEventListener('gamepadconnected', (e) => {
+      if (this.onConnect) this.onConnect(e.gamepad, true);
+    });
+    target.addEventListener('gamepaddisconnected', (e) => {
+      delete this.rest[e.gamepad.index];
+      if (this.onConnect) this.onConnect(e.gamepad, false);
+    });
     target.addEventListener('keydown', (e) => {
       if (e.repeat) return;
       this.keys.add(e.code);
@@ -46,10 +58,55 @@ export class Input {
     target.addEventListener('blur', () => this.keys.clear());
   }
 
+  // Все подключённые геймпады. Бывает, что их несколько (виртуальный от Steam, датчики),
+  // поэтому опрашиваем все и складываем нажатия.
+  pads() {
+    let list = [];
+    try {
+      list = navigator.getGamepads ? [...navigator.getGamepads()] : [];
+    } catch { /* браузер запретил доступ */ }
+    return list.filter((p) => p && p.connected);
+  }
+
   pad() {
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    for (const p of pads) if (p && p.connected) return p;
-    return null;
+    const list = this.pads();
+    return list.find((p) => p.index === this.activePad) || list[0] || null;
+  }
+
+  // Привести кнопки к раскладке Xbox (standard mapping): массив из 17 «нажато ли».
+  normalize(p) {
+    const b = p.buttons, ax = p.axes;
+    const pr = (i) => !!(b[i] && (b[i].pressed || b[i].value > 0.5));
+    const out = new Array(17).fill(false);
+    if (p.mapping === 'standard') {
+      for (let i = 0; i < Math.min(17, b.length); i++) out[i] = i === PAD.LT || i === PAD.RT ? b[i].value > 0.45 || b[i].pressed : pr(i);
+      return { btn: out, lx: ax[0] || 0, ly: ax[1] || 0 };
+    }
+    // Нестандартная раскладка (часто Firefox на Linux, xpad): A B X Y LB RB View Menu Xbox LS RS,
+    // курки — оси 2 и 5 (в покое −1), крестовина — оси 6 и 7.
+    for (let i = 0; i < 6; i++) out[i] = pr(i);
+    // курки-оси узнаём по тому, что в покое обе оси около −1
+    if (ax.length >= 6 && ax[2] < -0.9 && ax[5] < -0.9) this.rest[p.index] = true;
+    const trigAxes = !!this.rest[p.index];
+    if (trigAxes) {
+      out[PAD.LT] = ax[2] > -0.1;
+      out[PAD.RT] = ax[5] > -0.1;
+      out[PAD.VIEW] = pr(6);
+      out[PAD.MENU] = pr(7);
+    } else {
+      out[PAD.LT] = pr(6);
+      out[PAD.RT] = pr(7);
+      out[PAD.VIEW] = pr(8);
+      out[PAD.MENU] = pr(9);
+    }
+    for (let i = 12; i < 16; i++) if (b.length > i) out[i] = out[i] || pr(i);
+    if (ax.length >= 8) {
+      out[PAD.LEFT] ||= ax[6] < -0.5;
+      out[PAD.RIGHT] ||= ax[6] > 0.5;
+      out[PAD.UP] ||= ax[7] < -0.5;
+      out[PAD.DOWN] ||= ax[7] > 0.5;
+    }
+    return { btn: out, lx: ax[0] || 0, ly: ax[1] || 0 };
   }
 
   // Опрос раз в кадр. dt — реальное время кадра (для повтора навигации стиком).
@@ -68,15 +125,21 @@ export class Input {
     if (held.up) moveY -= 1;
     if (held.down) moveY += 1;
 
-    const p = this.pad();
-    if (p) {
-      this.padName = p.id;
-      const btn = (i) => {
-        const b = p.buttons[i];
-        if (!b) return false;
-        return i === PAD.LT || i === PAD.RT ? b.value > 0.45 : b.pressed;
-      };
-      const now = p.buttons.map((_, i) => btn(i));
+    const list = this.pads();
+    this.padCount = list.length;
+    if (list.length) {
+      const now = new Array(17).fill(false);
+      let lx = 0, ly = 0;
+      for (const p of list) {
+        const n = this.normalize(p);
+        const active = n.btn.some((x) => x) || Math.abs(n.lx) > 0.5 || Math.abs(n.ly) > 0.5;
+        if (active) this.activePad = p.index;
+        n.btn.forEach((v, i) => { if (v) now[i] = true; });
+        if (Math.abs(n.lx) > Math.abs(lx)) lx = n.lx;
+        if (Math.abs(n.ly) > Math.abs(ly)) ly = n.ly;
+      }
+      const cur = this.pad();
+      this.padName = cur ? cur.id : '';
       let any = false;
       for (const [act, idx] of Object.entries(PADMAP)) {
         for (const i of idx) {
@@ -85,14 +148,17 @@ export class Input {
         }
       }
       this.prevPad = now;
-      const ax = p.axes[0] || 0, ay = p.axes[1] || 0;
-      if (Math.abs(ax) > 0.25) { moveX = ax; any = true; }
-      if (Math.abs(ay) > 0.5) moveY = ay;
+      this.padButtons = now;
+      if (Math.abs(lx) > 0.25) { moveX = lx; any = true; }
+      if (Math.abs(ly) > 0.5) { moveY = ly; any = true; }
       if (held.left) moveX = -1;
       if (held.right) moveX = 1;
       if (held.up) moveY = -1;
       if (held.down) moveY = 1;
       if (any) this.lastDevice = 'pad';
+    } else {
+      this.padName = '';
+      this.prevPad = [];
     }
 
     // навигация по меню стиком с автоповтором
