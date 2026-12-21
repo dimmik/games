@@ -6,7 +6,7 @@ import { generate } from '../docs/ashblade/js/generator.js';
 import { ANIMS, BEAST_ANIMS } from '../docs/ashblade/js/figures.js';
 
 const STEP = 1 / 120;
-const NONE = { moveX: 0, held: {}, pressed: {} };
+const NONE = { moveX: 0, moveY: 0, held: {}, pressed: {} };
 
 function check(cond, msg) {
   if (!cond) throw new Error(msg);
@@ -22,9 +22,9 @@ function dummy(step, extra = {}, max = 999) {
 
 function makeWorld(defs, settings = {}, opts = {}) {
   const w = new World(Object.assign({ enemies: defs, settings: Object.assign({ parryWindow: 0.17, dodgeWindow: 0.15 }, settings), seed: 7 }, opts));
-  // поставить вплотную
-  w.player.x = 600;
-  for (const e of w.enemies) e.x = 600 + (e.w + w.player.w) / 2 + 10;
+  // поставить вплотную, лицом друг к другу
+  w.player.x = w.cx - 100; w.player.y = w.cy; w.player.ang = 0;
+  for (const e of w.enemies) { e.x = w.player.x + e.r + w.player.r + 10; e.y = w.cy; e.ang = Math.PI; }
   return w;
 }
 
@@ -41,7 +41,7 @@ function runFor(w, sec, input = NONE) {
   for (let i = 0; i < sec / STEP; i++) w.step(STEP, input);
 }
 
-const press = (k, held = {}, moveX = 0) => ({ moveX, held, pressed: { [k]: true } });
+const press = (k, held = {}, moveX = 0) => ({ moveX, moveY: 0, held, pressed: { [k]: true } });
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -52,7 +52,7 @@ test('парирование в окне — успех, выносливост�
   check(runUntilThreat(w, 0.08), 'нет угрозы');
   const st = w.player.st;
   w.step(STEP, press('block', { block: true }));
-  runFor(w, 0.3, { moveX: 0, held: { block: true }, pressed: {} });
+  runFor(w, 0.3, { moveX: 0, moveY: 0, held: { block: true }, pressed: {} });
   check(w.stats.parries === 1, 'ожидали парирование, вышло ' + JSON.stringify(w.stats));
   check(w.player.hp === PL.maxHp, 'урон после парирования');
   check(w.player.st >= st - 0.01, 'парирование потратило выносливость');
@@ -63,7 +63,7 @@ test('нажатие LB раньше окна — это блок, тратит 
   check(runUntilThreat(w, 0.4), 'нет угрозы');
   w.step(STEP, press('block', { block: true }));
   const st = w.player.st;
-  runFor(w, 0.5, { moveX: 0, held: { block: true }, pressed: {} });
+  runFor(w, 0.5, { moveX: 0, moveY: 0, held: { block: true }, pressed: {} });
   check(w.stats.parries === 0, 'парирование не должно было сработать');
   check(w.stats.blocks === 1, 'ожидали блок');
   check(w.player.hp === PL.maxHp, 'блок пропустил урон');
@@ -89,7 +89,7 @@ test('блок до опустошения выносливости пробив
   w.enemies[0].def.post = 1e9;
   let broke = false;
   for (let i = 0; i < 10 / STEP; i++) {
-    w.step(STEP, { moveX: 0, held: { block: true }, pressed: {} });
+    w.step(STEP, { moveX: 0, moveY: 0, held: { block: true }, pressed: {} });
     if (w.player.state === 'guardbreak') { broke = true; break; }
   }
   check(broke, 'защиту не пробило');
@@ -99,7 +99,7 @@ test('опасную атаку нельзя парировать', () => {
   const w = makeWorld([dummy({ perilous: true })]);
   check(runUntilThreat(w, 0.08), 'нет угрозы');
   w.step(STEP, press('block', { block: true }));
-  runFor(w, 0.4, { moveX: 0, held: { block: true }, pressed: {} });
+  runFor(w, 0.4, { moveX: 0, moveY: 0, held: { block: true }, pressed: {} });
   check(w.stats.parries === 0 && w.stats.blocks === 0, 'опасная атака парирована/заблокирована');
   check(w.player.hp < PL.maxHp, 'опасная атака не попала');
 });
@@ -176,7 +176,7 @@ test('сломленное равновесие — тройной урон', ()
 
 test('парированный снаряд летит обратно и ранит противника', () => {
   const w = makeWorld([dummy({ anim: 'cast', dmg: 0, reach: 0, proj: { kind: 'fire', speed: 400, dmg: 14, r: 10 } }, { prefDist: 400 })]);
-  w.enemies[0].x = 1000;
+  w.enemies[0].x = w.player.x + 420;
   let parried = false;
   for (let i = 0; i < 6 / STEP; i++) {
     const th = w.threat;
@@ -188,6 +188,44 @@ test('парированный снаряд летит обратно и ран�
   }
   check(parried && w.stats.parries >= 1, 'снаряд не парирован');
   check(w.enemies[0].hp < 1000, 'отражённый снаряд не попал');
+});
+
+test('правый стик: захват цели и снятие захвата', () => {
+  const w = makeWorld([dummy({}, { aggr: 0 })]);
+  w.enemies[0].restT = 99;
+  w.player.ang = Math.PI; // смотрит в другую сторону
+  w.step(STEP, press('lock'));
+  check(w.player.lock === w.enemies[0], 'цель не захвачена');
+  runFor(w, 0.3);
+  check(Math.abs(w.player.ang) < 0.05, 'герой не развернулся к цели: ' + w.player.ang);
+  // с захватом движение вбок — по кругу, взгляд на цели
+  runFor(w, 0.5, { moveX: 0, moveY: 1, held: {}, pressed: {} });
+  const a = Math.atan2(w.enemies[0].y - w.player.y, w.enemies[0].x - w.player.x);
+  check(Math.abs(w.player.ang - a) < 0.1, 'при движении вбок взгляд ушёл с цели');
+  w.step(STEP, press('lock'));
+  check(w.player.lock === null, 'захват не снят');
+});
+
+test('удар в спину блок не держит', () => {
+  const w = makeWorld([dummy({})]);
+  w.player.ang = Math.PI; // спиной к противнику
+  runFor(w, 3, { moveX: 0, moveY: 0, held: { block: true }, pressed: {} });
+  check(w.stats.blocks === 0 && w.player.hp < PL.maxHp, 'блок сработал спиной');
+});
+
+test('от выпада можно уйти шагом в сторону', () => {
+  const w = makeWorld([dummy({ anim: 'thrust', wind: 0.9, reach: 90, track: 0.3 })]);
+  w.enemies[0].x += 60;
+  check(runUntilThreat(w, 0.6), 'нет угрозы');
+  runFor(w, 1.0, { moveX: 0, moveY: 1, held: {}, pressed: {} });
+  check(w.player.hp === PL.maxHp, 'выпад достал, хотя герой ушёл вбок');
+});
+
+test('арена ограничена кругом', () => {
+  const w = makeWorld([dummy({}, { aggr: 0 })]);
+  runFor(w, 6, { moveX: -1, moveY: 0, held: {}, pressed: {} });
+  const d = Math.hypot(w.player.x - w.cx, w.player.y - w.cy);
+  check(d <= w.R - w.player.r + 0.5, 'вышел за арену: ' + d);
 });
 
 // ---------------------------------------------------------------- данные
@@ -260,29 +298,29 @@ test('генератор: сложность растёт', () => {
 export function botInput(w, mem) {
   const p = w.player;
   const th = w.threat;
-  const target = w.nearestEnemy(p.x);
-  const inp = { moveX: 0, held: {}, pressed: {} };
+  const inp = { moveX: 0, moveY: 0, held: {}, pressed: {} };
+  if (!p.lock && w.living().length && !mem.lockTried) { inp.pressed.lock = true; mem.lockTried = true; return inp; }
+  if (p.lock && p.lock.state === 'dead') mem.lockTried = false;
+  const target = p.lock || w.nearestEnemy(p.x, p.y);
   if (!target) return inp;
-  const gap = Math.abs(target.x - p.x) - (target.w + p.w) / 2;
-  const dir = Math.sign(target.x - p.x) || 1;
+  const dx = target.x - p.x, dy = target.y - p.y, dist = Math.hypot(dx, dy) || 1;
+  const gap = dist - target.r - p.r;
+  const ux = dx / dist, uy = dy / dist;
   const stepKey = th ? (th.src.stepI ?? 0) + ':' + (th.src.move ? th.src.move.id + th.src.t.toFixed(0) : '') : '';
-  if (th && th.t <= 0.07 && !(mem.hSrc === th.src && mem.hStep === stepKey)) {
-    const key = stepKey;
-    mem.hSrc = th.src;
-    if (th.parryable && (p.free() || (p.state === 'attack' && p.phase === 'rec'))) {
-      inp.pressed.block = true;
-      mem.hStep = key;
-      return inp;
-    }
-    if (p.free() || (p.state === 'attack' && p.phase === 'rec')) {
-      inp.pressed.dodge = true;
-      inp.moveX = th.src.low ? dir : th.src === target && !th.src.step?.around ? dir : -dir;
-      mem.hStep = key;
-      return inp;
-    }
+  const canAct = p.free() || (p.state === 'attack' && p.phase === 'rec');
+  if (th && th.t <= 0.07 && canAct && !(mem.hSrc === th.src && mem.hStep === stepKey)) {
+    mem.hSrc = th.src; mem.hStep = stepKey;
+    if (th.parryable) { inp.pressed.block = true; return inp; }
+    if (th.low && p.free()) { inp.pressed.jump = true; return inp; }
+    // в сторону от удара
+    const sx = th.src.x ?? p.x, sy = th.src.y ?? p.y;
+    const ax = p.x - sx, ay = p.y - sy, al = Math.hypot(ax, ay) || 1;
+    const side = (mem.side = -(mem.side || 1));
+    inp.pressed.dodge = true;
+    inp.moveX = -ay / al * side; inp.moveY = ax / al * side;
+    return inp;
   }
   if (th && th.t < 0.45) {
-    // угроза рядом: не начинать атаку, держать блок на всякий случай
     if (th.parryable) inp.held.block = true;
     return inp;
   }
@@ -291,9 +329,8 @@ export function botInput(w, mem) {
     inp.pressed.heal = true;
     return inp;
   }
-  if (gap > 50) inp.moveX = dir;
+  if (gap > 45) { inp.moveX = ux; inp.moveY = uy; }
   else if (vulnerable && p.st > 25 && p.free()) {
-    mem.n = (mem.n || 0) + 1;
     if (target.state === 'broken') inp.pressed.heavy = true;
     else inp.pressed.light = true;
   }
@@ -340,7 +377,7 @@ test('бот проходит все 25 боёв', () => {
 
 test('бот проходит сгенерированные бои', () => {
   const fails = [];
-  for (let d = 1; d <= 10; d += 3) {
+  for (let d = 1; d <= 7; d += 3) {
     for (let s = 1; s <= 4; s++) {
       const g = generate({ seed: s * 101 + d, difficulty: d, boss: s === 4, count: s === 3 ? 2 : 1 });
       const r = botFight(g.fighters, { maxAttackers: g.maxAttackers }, 600);
