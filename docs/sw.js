@@ -1,6 +1,6 @@
 // Service worker списка игр. Обслуживает только файлы самого списка:
 // у каждой игры в своей папке свой service worker.
-const CACHE = 'games-root-2';
+const CACHE = 'games-root-3';
 const FILES = ['./', 'index.html', 'games.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
 const SCOPE = new URL('./', self.location).pathname;
 

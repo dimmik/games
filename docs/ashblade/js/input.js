@@ -1,7 +1,8 @@
 // Ввод: геймпад (раскладка Xbox, стандартная для браузера) и клавиатура.
-// Кнопки standard mapping: 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT, 8 View, 9 Menu, 12-15 крестовина.
+// Кнопки standard mapping: 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT, 8 View, 9 Menu, 10 LS, 11 RS, 12-15 крестовина.
+// Оси: 0/1 — левый стик, 2/3 — правый.
 
-const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, MENU: 9, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
+const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, MENU: 9, LS: 10, RS: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 
 const KEYMAP = {
   light: ['KeyJ'],
@@ -9,7 +10,9 @@ const KEYMAP = {
   block: ['KeyL', 'ShiftLeft', 'ShiftRight'],
   dodge: ['Space'],
   heal: ['KeyE', 'KeyH'],
-  jump: ['KeyW', 'ArrowUp'],
+  jump: ['KeyF'],
+  lock: ['KeyQ', 'KeyR'],
+  lockNext: ['Tab'],
   pause: ['Escape', 'KeyP'],
   up: ['ArrowUp', 'KeyW'],
   down: ['ArrowDown', 'KeyS'],
@@ -20,7 +23,7 @@ const KEYMAP = {
 };
 
 const PADMAP = {
-  light: [PAD.RB], heavy: [PAD.RT], block: [PAD.LB], dodge: [PAD.B], heal: [PAD.Y], jump: [PAD.A],
+  light: [PAD.RB], heavy: [PAD.RT], block: [PAD.LB], dodge: [PAD.B], heal: [PAD.Y], jump: [PAD.A], lock: [PAD.RS],
   pause: [PAD.MENU], view: [PAD.VIEW],
   up: [PAD.UP], down: [PAD.DOWN], left: [PAD.LEFT], right: [PAD.RIGHT],
   confirm: [PAD.A], back: [PAD.B],
@@ -34,7 +37,7 @@ export class Input {
     this.lastDevice = 'kb';
     this.padName = '';
     this.navRepeat = { dir: null, t: 0 };
-    this.state = { moveX: 0, held: {}, pressed: {} };
+    this.state = { moveX: 0, moveY: 0, aimX: 0, aimY: 0, held: {}, pressed: {} };
     this.rest = {};
     this.activePad = null;
     this.padCount = 0;
@@ -52,7 +55,7 @@ export class Input {
       this.keys.add(e.code);
       this.keyPressed.add(e.code);
       this.lastDevice = 'kb';
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+      if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     });
     target.addEventListener('keyup', (e) => this.keys.delete(e.code));
     target.addEventListener('blur', () => this.keys.clear());
@@ -80,7 +83,7 @@ export class Input {
     const out = new Array(17).fill(false);
     if (p.mapping === 'standard') {
       for (let i = 0; i < Math.min(17, b.length); i++) out[i] = i === PAD.LT || i === PAD.RT ? b[i].value > 0.45 || b[i].pressed : pr(i);
-      return { btn: out, lx: ax[0] || 0, ly: ax[1] || 0 };
+      return { btn: out, lx: ax[0] || 0, ly: ax[1] || 0, rx: ax[2] || 0, ry: ax[3] || 0 };
     }
     // Нестандартная раскладка (часто Firefox на Linux, xpad): A B X Y LB RB View Menu Xbox LS RS,
     // курки — оси 2 и 5 (в покое −1), крестовина — оси 6 и 7.
@@ -93,11 +96,15 @@ export class Input {
       out[PAD.RT] = ax[5] > -0.1;
       out[PAD.VIEW] = pr(6);
       out[PAD.MENU] = pr(7);
+      out[PAD.LS] = pr(9);
+      out[PAD.RS] = pr(10);
     } else {
       out[PAD.LT] = pr(6);
       out[PAD.RT] = pr(7);
       out[PAD.VIEW] = pr(8);
       out[PAD.MENU] = pr(9);
+      out[PAD.LS] = pr(10);
+      out[PAD.RS] = pr(11);
     }
     for (let i = 12; i < 16; i++) if (b.length > i) out[i] = out[i] || pr(i);
     if (ax.length >= 8) {
@@ -106,13 +113,15 @@ export class Input {
       out[PAD.UP] ||= ax[7] < -0.5;
       out[PAD.DOWN] ||= ax[7] > 0.5;
     }
-    return { btn: out, lx: ax[0] || 0, ly: ax[1] || 0 };
+    // правый стик: при курках-осях — оси 3 и 4, иначе 2 и 3
+    const rx = trigAxes ? ax[3] || 0 : ax[2] || 0, ry = trigAxes ? ax[4] || 0 : ax[3] || 0;
+    return { btn: out, lx: ax[0] || 0, ly: ax[1] || 0, rx, ry };
   }
 
   // Опрос раз в кадр. dt — реальное время кадра (для повтора навигации стиком).
   poll(dt) {
     const pressed = {}, held = {};
-    let moveX = 0, moveY = 0;
+    let moveX = 0, moveY = 0, aimX = 0, aimY = 0;
     for (const [act, codes] of Object.entries(KEYMAP)) {
       for (const c of codes) {
         if (this.keys.has(c)) held[act] = true;
@@ -120,6 +129,7 @@ export class Input {
       }
     }
     this.keyPressed.clear();
+    if (pressed.lockNext) pressed.lockNext = held.left ? -1 : 1;
     if (held.left) moveX -= 1;
     if (held.right) moveX += 1;
     if (held.up) moveY -= 1;
@@ -129,7 +139,7 @@ export class Input {
     this.padCount = list.length;
     if (list.length) {
       const now = new Array(17).fill(false);
-      let lx = 0, ly = 0;
+      let lx = 0, ly = 0, rx = 0, ry = 0;
       for (const p of list) {
         const n = this.normalize(p);
         const active = n.btn.some((x) => x) || Math.abs(n.lx) > 0.5 || Math.abs(n.ly) > 0.5;
@@ -137,6 +147,7 @@ export class Input {
         n.btn.forEach((v, i) => { if (v) now[i] = true; });
         if (Math.abs(n.lx) > Math.abs(lx)) lx = n.lx;
         if (Math.abs(n.ly) > Math.abs(ly)) ly = n.ly;
+        if (Math.hypot(n.rx, n.ry) > Math.hypot(rx, ry)) { rx = n.rx; ry = n.ry; }
       }
       const cur = this.pad();
       this.padName = cur ? cur.id : '';
@@ -149,8 +160,16 @@ export class Input {
       }
       this.prevPad = now;
       this.padButtons = now;
-      if (Math.abs(lx) > 0.25) { moveX = lx; any = true; }
-      if (Math.abs(ly) > 0.5) { moveY = ly; any = true; }
+      // в бою — весь вектор стика; в меню — только уверенные наклоны
+      if (Math.hypot(lx, ly) > 0.2) { moveX = lx; moveY = ly; any = true; }
+      aimX = rx; aimY = ry;
+      // флик правым стиком при захвате — сменить цель
+      const rl = Math.hypot(rx, ry);
+      if (rl > 0.85 && !this.flick) {
+        this.flick = true;
+        pressed.lockNext = rx >= 0 ? 1 : -1;
+        any = true;
+      } else if (rl < 0.35) this.flick = false;
       if (held.left) moveX = -1;
       if (held.right) moveX = 1;
       if (held.up) moveY = -1;
@@ -162,7 +181,7 @@ export class Input {
     }
 
     // навигация по меню стиком с автоповтором
-    const dir = moveY < -0.5 ? 'up' : moveY > 0.5 ? 'down' : moveX < -0.5 ? 'left' : moveX > 0.5 ? 'right' : null;
+    const dir = moveY < -0.5 && Math.abs(moveY) >= Math.abs(moveX) ? 'up' : moveY > 0.5 && Math.abs(moveY) >= Math.abs(moveX) ? 'down' : moveX < -0.5 ? 'left' : moveX > 0.5 ? 'right' : null;
     pressed.nav = {};
     if (dir) {
       if (this.navRepeat.dir !== dir) {
@@ -177,7 +196,9 @@ export class Input {
       }
     } else this.navRepeat = { dir: null, t: 0 };
 
-    this.state = { moveX: Math.max(-1, Math.min(1, moveX)), moveY, held, pressed };
+    const ml = Math.hypot(moveX, moveY);
+    if (ml > 1) { moveX /= ml; moveY /= ml; }
+    this.state = { moveX, moveY, aimX, aimY, held, pressed };
     return this.state;
   }
 
@@ -192,6 +213,6 @@ export class Input {
 
 // Подписи кнопок для подсказок
 export const LABELS = {
-  pad: { light: 'RB', heavy: 'RT', block: 'LB', dodge: 'B', heal: 'Y', jump: 'A', pause: '☰', confirm: 'A', back: 'B', move: 'Стик' },
-  kb: { light: 'J', heavy: 'K', block: 'L / Shift', dodge: 'Пробел', heal: 'E', jump: 'W', pause: 'Esc', confirm: 'Enter', back: 'Esc', move: 'A / D' },
+  pad: { light: 'RB', heavy: 'RT', block: 'LB', dodge: 'B', heal: 'Y', jump: 'A', lock: 'R3 (нажать правый стик)', lockNext: 'правый стик вбок', pause: '☰', confirm: 'A', back: 'B', move: 'левый стик' },
+  kb: { light: 'J', heavy: 'K', block: 'L / Shift', dodge: 'Пробел', heal: 'E', jump: 'F', lock: 'Q', lockNext: 'Tab', pause: 'Esc', confirm: 'Enter', back: 'Esc', move: 'W A S D' },
 };

@@ -33,9 +33,10 @@ let resultShown = false;
 
 // ---------------------------------------------------------------- фон меню
 function attractWorld() {
-  const w = new World({ enemies: [], settings: simSettings(settings), width: 1400 });
-  w.player.x = 1060;
-  w.player.facing = -1;
+  const w = new World({ enemies: [], settings: simSettings(settings) });
+  w.player.x = w.cx + 330;
+  w.player.y = w.cy + 40;
+  w.player.ang = Math.PI * 0.85;
   renderer.setWorld(w, THEMES.ruins, settings, {});
   renderer.hudOff = true;
   world = w;
@@ -326,7 +327,10 @@ function applySettings() {
 function controlsScreen() {
   const P = LABELS.pad, K = LABELS.kb;
   const rows = [
-    ['Движение', P.move + ' / крестовина', K.move],
+    ['Движение по арене', P.move + ' / крестовина', K.move + ' / стрелки'],
+    ['Захват цели — вкл/выкл', P.lock, K.lock],
+    ['Сменить цель (при захвате)', P.lockNext, K.lockNext],
+    ['Куда смотреть без захвата', 'правый стик', '—'],
     ['Лёгкая атака (серия до 3)', P.light, K.light],
     ['Тяжёлая атака', P.heavy, K.heavy],
     ['Блок — удерживать', P.block, K.block],
@@ -340,12 +344,16 @@ function controlsScreen() {
     <div class="prose" style="max-height:66vh">
     <table class="controls"><tr><td></td><td>Геймпад</td><td>Клавиатура</td></tr>
     ${rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</table>
-    <p><b>Блок</b> гасит удар, но тратит выносливость. Кончилась — защита пробита.</p>
+    <p><b>Захват цели</b> — нажмите правый стик: герой всегда смотрит на противника, а левый стик водит его по кругу вокруг него.
+    Без захвата герой смотрит туда, куда идёт, а удар сам доворачивает на ближайшего противника перед ним.</p>
+    <p><b>Кувырок</b> — в сторону, куда наклонён стик; без наклона — отскок назад. От выпадов и широких ударов проще уйти вбок.</p>
+    <p><b>Блок</b> гасит удар спереди, но тратит выносливость. Кончилась — защита пробита. Удар в спину блок не держит.</p>
     <p><b>Парирование</b> — нажмите LB перед самым ударом (окно — в настройках). Выносливость не тратится, противник теряет равновесие.
     Парированный снаряд летит обратно.</p>
     <p><b>Равновесие</b> — жёлтая полоса под здоровьем противника. Заполнится — противник падает на колено, и следующий удар наносит тройной урон.</p>
     <p><b>Точное уклонение</b> — кувырок в последний момент перед ударом: время замедляется, выносливость восстанавливается, следующий удар сильнее.</p>
-    <p><b>Красный знак</b> над противником — эту атаку нельзя блокировать и парировать: уклоняйтесь. Низкие подсечки можно перепрыгнуть.</p>
+    <p><b>Красный знак</b> над противником — эту атаку нельзя блокировать и парировать: уклоняйтесь. Красным на земле показано, куда она придётся.
+    Низкие подсечки и волны по земле можно перепрыгнуть.</p>
     <p>Фляги лечения восстанавливаются перед каждым боем. Пока пьёте — вы уязвимы, и противники это знают.</p>
     </div><div class="row"><button class="item" data-act="back">← Назад</button></div>${footer()}`;
   return {
@@ -388,7 +396,7 @@ function padTestScreen() {
         lines.push(`   как Xbox: ${n.btn.map((v, i) => (v ? BTN_NAMES[i] : null)).filter(Boolean).join(' ') || '—'}`, '');
       }
       const acts = Object.keys(inp.held).filter((k) => inp.held[k]);
-      lines.push('Действия игры сейчас: ' + (acts.join(', ') || '—') + (Math.abs(inp.moveX) > 0.25 ? `, движение ${inp.moveX.toFixed(2)}` : ''));
+      lines.push('Действия игры сейчас: ' + (acts.join(', ') || '—') + (Math.hypot(inp.moveX, inp.moveY) > 0.2 ? `, движение ${inp.moveX.toFixed(2)} ${inp.moveY.toFixed(2)}` : '') + (Math.hypot(inp.aimX, inp.aimY) > 0.2 ? `, правый стик ${inp.aimX.toFixed(2)} ${inp.aimY.toFixed(2)}` : ''));
       box.textContent = lines.join('\n');
       holdB = inp.held.back && input.lastDevice === 'pad' ? holdB + dt : 0;
       if (holdB > 0.5 || (inp.pressed.back && input.lastDevice === 'kb')) show(titleScreen);
@@ -577,7 +585,7 @@ function frame(now) {
       let first = true;
       let n = 0;
       while (acc >= STEP && n < 20) {
-        world.step(STEP, { moveX: inp.moveX, held: inp.held, pressed: first ? pr : {} });
+        world.step(STEP, { moveX: inp.moveX, moveY: inp.moveY, aimX: inp.aimX, aimY: inp.aimY, held: inp.held, pressed: first ? pr : {} });
         first = false;
         acc -= STEP;
         n++;
