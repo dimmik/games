@@ -43,6 +43,8 @@ export class Input {
     this.padCount = 0;
     this.padButtons = [];
     this.onConnect = null;
+    this.touch = null; // сенсорные кнопки (js/touch.js), если есть
+    target.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') this.lastDevice = 'touch'; }, true);
     target.addEventListener('gamepadconnected', (e) => {
       if (this.onConnect) this.onConnect(e.gamepad, true);
     });
@@ -180,6 +182,14 @@ export class Input {
       this.prevPad = [];
     }
 
+    // сенсорные кнопки
+    if (this.touch && this.touch.visible) {
+      const t = this.touch.read();
+      for (const k in t.held) if (t.held[k]) held[k] = true;
+      for (const k in t.pressed) if (t.pressed[k]) pressed[k] = k === 'lockNext' ? 1 : true;
+      if (Math.hypot(t.mx, t.my) > 0.12) { moveX = t.mx; moveY = t.my; }
+    }
+
     // навигация по меню стиком с автоповтором
     const dir = moveY < -0.5 && Math.abs(moveY) >= Math.abs(moveX) ? 'up' : moveY > 0.5 && Math.abs(moveY) >= Math.abs(moveX) ? 'down' : moveX < -0.5 ? 'left' : moveX > 0.5 ? 'right' : null;
     pressed.nav = {};
@@ -214,5 +224,6 @@ export class Input {
 // Подписи кнопок для подсказок
 export const LABELS = {
   pad: { light: 'RB', heavy: 'RT', block: 'LB', dodge: 'B', heal: 'Y', jump: 'A', lock: 'R3 (нажать правый стик)', lockNext: 'правый стик вбок', pause: '☰', confirm: 'A', back: 'B', move: 'левый стик' },
+  touch: { light: 'Удар', heavy: 'Сильный', block: 'Блок', dodge: 'Уворот', heal: 'Фляга', jump: 'Прыжок', lock: 'Цель', lockNext: '⇄', pause: '❚❚', confirm: 'Нажать', back: '← Назад', move: 'палец слева' },
   kb: { light: 'J', heavy: 'K', block: 'L / Shift', dodge: 'Пробел', heal: 'E', jump: 'F', lock: 'Q', lockNext: 'Tab', pause: 'Esc', confirm: 'Enter', back: 'Esc', move: 'W A S D' },
 };

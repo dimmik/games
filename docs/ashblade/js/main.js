@@ -4,6 +4,7 @@ import { ENEMIES, THEMES, fightersFor } from './data.js';
 import { generate, GEN_DEFAULTS } from './generator.js';
 import { Renderer } from './render.js';
 import { Input, LABELS } from './input.js';
+import { TouchControls, hasTouch } from './touch.js';
 import { Sound } from './audio.js';
 import { SETTINGS_SPEC, loadSettings, saveSettings, loadProgress, saveProgress, simSettings, defaultSettings } from './settings.js';
 import { VERSION } from './version.js';
@@ -100,6 +101,7 @@ function el(html, cls = '') {
 
 function footer() {
   const L = LABELS[input.lastDevice];
+  if (input.lastDevice === 'touch') return `<div class="footer"><span>v${VERSION}</span></div>`;
   return `<div class="footer"><span><b>${L.confirm}</b> выбрать</span><span><b>${L.back}</b> назад</span><span>v${VERSION}</span></div>`;
 }
 
@@ -124,7 +126,7 @@ function titleScreen() {
   items.push(['home', '← Все игры']);
   const html = `<h1>ПЕПЕЛЬНЫЙ КЛИНОК</h1><div class="sub">Двадцать пять поединков в остывающем мире</div>
     <div class="list" style="min-width:340px">${items.map(([a, t]) => `<button class="item" data-act="${a}">${t}</button>`).join('')}</div>
-    <div class="help" style="text-align:center">${input.padCount ? '' : 'Геймпад пока не виден: нажмите на нём любую кнопку, пока открыта игра.'}</div>${footer()}`;
+    <div class="help" style="text-align:center">${input.padCount ? '' : hasTouch() ? 'На телефоне в бою появятся кнопки на экране. Геймпад тоже можно подключить.' : 'Геймпад пока не виден: нажмите на нём любую кнопку, пока открыта игра.'}</div>${footer()}`;
   return {
     name: 'title', el: el(html, 'title-screen'),
     onActivate(it) {
@@ -168,11 +170,13 @@ function pathScreen() {
       <span class="num">${i + 1}</span><span>${name}</span>${e.boss ? '<span class="badge">босс</span>' : ''}
       <span class="grow"></span>${b ? `<span class="done">✓ ${fmtTime(b.best)}</span>` : ok ? '' : '🔒'}</button>`;
   }).join('');
-  const html = `<h2>Путь</h2><div class="list" style="max-height:62vh">${rows}</div><div class="help" id="help"></div>${footer()}`;
+  const html = `<h2>Путь</h2><div class="list" style="max-height:62vh">${rows}</div><div class="help" id="help"></div>
+    <div class="row"><button class="item" data-act="back">← Назад</button></div>${footer()}`;
   const firstOpen = ENEMIES.findIndex((e, i) => unlocked(i) && !progress.beaten[e.id]);
   return {
     name: 'path', el: el(html, 'wide'), focus: pathFocus ?? Math.max(0, firstOpen),
     onFocus(it) {
+      if (it.dataset.act) return;
       const i = Number(it.dataset.i);
       pathFocus = i;
       const e = ENEMIES[i];
@@ -180,6 +184,7 @@ function pathScreen() {
       if (h) h.textContent = unlocked(i) ? (e.title || '') + (THEMES[e.theme] ? ' · ' + THEMES[e.theme].name : '') : 'Откроется после победы над предыдущим противником.';
     },
     onActivate(it) {
+      if (it.dataset.act === 'back') return show(titleScreen);
       startPath(Number(it.dataset.i));
     },
     back() { show(titleScreen); },
@@ -325,25 +330,27 @@ function applySettings() {
 }
 
 function controlsScreen() {
-  const P = LABELS.pad, K = LABELS.kb;
+  const P = LABELS.pad, K = LABELS.kb, T = LABELS.touch;
   const rows = [
-    ['Движение по арене', P.move + ' / крестовина', K.move + ' / стрелки'],
-    ['Захват цели — вкл/выкл', P.lock, K.lock],
-    ['Сменить цель (при захвате)', P.lockNext, K.lockNext],
-    ['Куда смотреть без захвата', 'правый стик', '—'],
-    ['Лёгкая атака (серия до 3)', P.light, K.light],
-    ['Тяжёлая атака', P.heavy, K.heavy],
-    ['Блок — удерживать', P.block, K.block],
-    ['Парирование — нажать вовремя', P.block, K.block],
-    ['Уклонение (кувырок)', P.dodge, K.dodge],
-    ['Лечение', P.heal, K.heal],
-    ['Прыжок', P.jump, K.jump],
-    ['Пауза', P.pause, K.pause],
+    ['Движение по арене', P.move + ' / крестовина', K.move + ' / стрелки', T.move],
+    ['Захват цели — вкл/выкл', P.lock, K.lock, T.lock],
+    ['Сменить цель (при захвате)', P.lockNext, K.lockNext, T.lockNext],
+    ['Куда смотреть без захвата', 'правый стик', '—', '—'],
+    ['Лёгкая атака (серия до 3)', P.light, K.light, T.light],
+    ['Тяжёлая атака', P.heavy, K.heavy, T.heavy],
+    ['Блок — удерживать', P.block, K.block, T.block],
+    ['Парирование — нажать вовремя', P.block, K.block, T.block],
+    ['Уклонение (кувырок)', P.dodge, K.dodge, T.dodge],
+    ['Лечение', P.heal, K.heal, T.heal],
+    ['Прыжок', P.jump, K.jump, T.jump],
+    ['Пауза', P.pause, K.pause, T.pause],
   ];
   const html = `<h2>Управление и приёмы</h2>
     <div class="prose" style="max-height:66vh">
-    <table class="controls"><tr><td></td><td>Геймпад</td><td>Клавиатура</td></tr>
-    ${rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</table>
+    <table class="controls"><tr><td></td><td>Геймпад</td><td>Клавиатура</td><td>Экран</td></tr>
+    ${rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('')}</table>
+    <p><b>На телефоне</b> — палец на левой половине экрана работает как стик (где коснулись, там и центр), кнопки — справа.
+    Кувырок идёт туда, куда ведёт палец слева.</p>
     <p><b>Захват цели</b> — нажмите правый стик: герой всегда смотрит на противника, а левый стик водит его по кругу вокруг него.
     Без захвата герой смотрит туда, куда идёт, а удар сам доворачивает на ближайшего противника перед ним.</p>
     <p><b>Кувырок</b> — в сторону, куда наклонён стик; без наклона — отскок назад. От выпадов и широких ударов проще уйти вбок.</p>
@@ -479,6 +486,7 @@ function begin(fighters, theme, meta, maxAttackers = 1) {
   resultShown = false;
   hide();
   sound.startDrone(fighters.some((f) => f.boss) || meta.boss);
+  if (touchWanted()) phoneScreen();
 }
 
 function startPath(i) {
@@ -534,6 +542,34 @@ function finish(win) {
   show(() => resultScreen(win));
 }
 
+// ---------------------------------------------------------------- телефон
+const touch = new TouchControls();
+input.touch = touch;
+touch.onUse = () => { sound.ensure(); input.lastDevice = 'touch'; };
+touch.onPause = () => { if (mode === 'fight') pause(); };
+
+function touchWanted() {
+  if (settings.touch === 'on') return true;
+  if (settings.touch === 'off') return false;
+  return hasTouch() && input.lastDevice === 'touch';
+}
+
+// На телефоне бой — во весь экран и горизонтально, если браузер позволит
+function phoneScreen() {
+  const d = document.documentElement;
+  if (!document.fullscreenElement && d.requestFullscreen && !matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches) {
+    d.requestFullscreen({ navigationUI: 'hide' }).then(() => lockLandscape()).catch(() => {});
+  } else lockLandscape();
+  if (window.innerHeight > window.innerWidth) toast('Удобнее держать телефон горизонтально');
+}
+
+function lockLandscape() {
+  try {
+    const o = window.screen && window.screen.orientation;
+    if (o && o.lock) o.lock('landscape').catch(() => {});
+  } catch { /* не поддерживается */ }
+}
+
 // ---------------------------------------------------------------- события → звук, вибрация
 function handleEvents() {
   for (const ev of world.events) {
@@ -577,6 +613,14 @@ function frame(now) {
   const pr = inp.pressed;
   if (inp.pressed && Object.keys(pr).some((k) => k !== 'nav' && pr[k])) sound.ensure();
   $('padinfo').textContent = input.padName ? '🎮 ' + input.padName.replace(/\(.*?\)/g, '').slice(0, 40) : '';
+
+  const showTouch = mode === 'fight' && touchWanted();
+  touch.show(showTouch);
+  touch.vibrate = settings.rumble;
+  touch.update(world);
+  renderer.touchHud = showTouch;
+  renderer.hintLabels = input.lastDevice === 'touch' ? { parry: 'Блок', dodge: 'Уворот' } : input.lastDevice === 'kb' ? { parry: 'L', dodge: '␣' } : null;
+  document.body.classList.toggle('touching', showTouch);
 
   if (mode === 'fight') {
     if (pr.pause) pause();

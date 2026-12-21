@@ -1,10 +1,10 @@
 // Service worker «Пепельного клинка»: пока есть сеть — свежие файлы, без сети — из кэша.
 // Номер версии совпадает с js/version.js (проверяется тестом).
-const CACHE = 'ashblade-1.1.0';
+const CACHE = 'ashblade-1.2.0';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'js/main.js', 'js/sim.js', 'js/data.js', 'js/generator.js', 'js/render.js', 'js/figures.js', 'js/scene.js',
-  'js/input.js', 'js/audio.js', 'js/settings.js', 'js/util.js', 'js/version.js',
+  'js/input.js', 'js/touch.js', 'js/audio.js', 'js/settings.js', 'js/util.js', 'js/version.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
 ];
 
